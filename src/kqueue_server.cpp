@@ -490,7 +490,35 @@ namespace l4{
 
     }
 
-    void run_kqueue_server(std::uint16_t port){
+    void run_kqueue_server(
+        std::uint16_t port,
+        const ConfigManager& config_manager
+    ){
+        const auto config = config_manager.current();
+
+        if(!config){
+            throw std::runtime_error("Cannot start proxy: no current configuration");
+        }
+
+        if(config->backends.empty()){
+            throw std::runtime_error("Cannot start proxy: configuration has no backends");
+        }
+
+        const auto runtime_backends = [&](){
+            std::vector<std::unique_ptr<Backend>> backends;
+            backends.reserve(config->backends.size());
+
+            for(const BackendConfig& backend : config->backends){
+                backends.push_back(
+                    std::make_unique<Backend>(backend.address, backend.port)
+                );
+            }
+
+            return backends;
+        }();
+
+        std::size_t next_candidate_index = 0;
+
         Socket listening_socket = create_listening_socket(port);
 
         set_nonblocking(listening_socket.get());
@@ -847,7 +875,10 @@ namespace l4{
 
                                 connection = std::make_unique<Connection>();
                                 connection->client_socket = std::move(client_socket);
-                                connection->candidates = backend_candidates();
+                                connection->candidates = backend_candidates(
+                                    runtime_backends,
+                                    next_candidate_index
+                                );
                             }catch(const std::exception& error){
                                 std::cerr
                                     << "Client setup error: "

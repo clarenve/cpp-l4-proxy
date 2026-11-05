@@ -28,15 +28,16 @@ namespace l4{
             std::chrono::milliseconds{500};
 
 
-        std::array<Backend, 3> backends{
-            Backend{"127.0.0.1", 9001},
-            Backend{"127.0.0.1", 9002},
-            Backend{"127.0.0.1", 9003}
-        };
+        // Used only by the blocking benchmark/reference proxy.
+        namespace legacy_blocking{
+            std::array<Backend, 3> backends{
+                Backend{"127.0.0.1", 9001},
+                Backend{"127.0.0.1", 9002},
+                Backend{"127.0.0.1", 9003}
+            };
 
-
-        std::atomic<std::size_t>
-            next_backend_index{0};
+            std::atomic<std::size_t> next_backend_index{0};
+        }
 
 
         enum class HealthCheckResult{
@@ -263,16 +264,16 @@ namespace l4{
 
     Backend& choose_backend(){
         const std::size_t start_index =
-            next_backend_index.fetch_add(
+            legacy_blocking::next_backend_index.fetch_add(
                 1,
                 std::memory_order_relaxed
             );
 
-        for(std::size_t offset = 0; offset < backends.size(); offset++){
+        for(std::size_t offset = 0; offset < legacy_blocking::backends.size(); offset++){
             Backend& backend =
-                backends[
+                legacy_blocking::backends[
                     (start_index + offset)
-                    % backends.size()
+                    % legacy_blocking::backends.size()
                 ];
 
             if(backend.healthy.load(
@@ -287,24 +288,31 @@ namespace l4{
         );
     }
 
-    std::vector<Backend*> backend_candidates(){
-        const std::size_t start_index =
-            next_backend_index.fetch_add(1, std::memory_order_relaxed);
+    std::vector<Backend*> backend_candidates(
+        const std::vector<std::unique_ptr<Backend>>& runtime_backends,
+        std::size_t& next_index
+    ){
+        if(runtime_backends.empty()){
+            return {};
+        }
+
+        const std::size_t start_index = next_index % runtime_backends.size();
+        next_index = (start_index + 1) % runtime_backends.size();
 
         std::vector<Backend*> healthy;
         std::vector<Backend*> unhealthy;
 
-        healthy.reserve(backends.size());
-        unhealthy.reserve(backends.size());
+        healthy.reserve(runtime_backends.size());
+        unhealthy.reserve(runtime_backends.size());
 
-        for(std::size_t offset = 0; offset < backends.size(); offset++){
-            Backend& backend =
-                backends[(start_index + offset) % backends.size()];
+        for(std::size_t offset = 0; offset < runtime_backends.size(); offset++){
+            Backend* backend =
+                runtime_backends[(start_index + offset) % runtime_backends.size()].get();
 
-            if(backend.healthy.load(std::memory_order_relaxed)){
-                healthy.push_back(&backend);
+            if(backend->healthy.load(std::memory_order_relaxed)){
+                healthy.push_back(backend);
             }else{
-                unhealthy.push_back(&backend);
+                unhealthy.push_back(backend);
             }
         }
 
@@ -337,7 +345,7 @@ namespace l4{
 
     BackendConnection
     connect_to_healthy_backend(){
-        for(std::size_t attempts = 0; attempts < backends.size(); attempts++){
+        for(std::size_t attempts = 0; attempts < legacy_blocking::backends.size(); attempts++){
             Backend& backend =
                 choose_backend();
 
@@ -370,7 +378,7 @@ namespace l4{
         while(!stop_requested.load(
             std::memory_order_relaxed
         )){
-            for(Backend& backend : backends){
+            for(Backend& backend : legacy_blocking::backends){
                 const HealthCheckResult result =
                     check_backend_health(
                         backend

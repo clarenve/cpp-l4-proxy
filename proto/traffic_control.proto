@@ -1,0 +1,43 @@
+syntax = "proto3";
+
+package traffic;
+
+service TrafficControl {
+    rpc RegisterProxy(RegisterProxyRequest)
+        returns (RegisterProxyResponse);
+
+    rpc GetConfig(GetConfigRequest)
+        returns (ProxyConfig);
+
+    rpc WatchConfig(WatchConfigRequest)
+        returns (stream ProxyConfig);
+}
+
+message RegisterProxyRequest {
+    string proxy_id = 1;
+}
+
+message RegisterProxyResponse {
+    bool accepted = 1;
+    uint64 current_config_version = 2;
+}
+
+message GetConfigRequest {
+    string proxy_id = 1;
+}
+
+message WatchConfigRequest {
+    string proxy_id = 1;
+    uint64 current_version = 2;
+}
+
+message Backend {
+    string address = 1;
+    uint32 port = 2;
+    uint32 weight = 3;
+}
+
+message ProxyConfig {
+    uint64 version = 1;
+    repeated Backend backends = 2;
+}
