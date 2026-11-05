@@ -109,6 +109,10 @@ target_link_libraries(
 
 add_executable(traffic_control_client
     src/control_plane/client_main.cpp
+    src/config/config_manager.cpp
+    src/backend.cpp
+    src/socket.cpp
+    src/shutdown.cpp
     src/control_plane/control_plane_client.cpp
 )
 
@@ -298,4 +302,45 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "AppleClang|Clang|GNU")
             -Wextra
             -Wpedantic
     )
+endif()
+# ---------------------------------------------------------------------------
+# Live configuration tests
+# ---------------------------------------------------------------------------
+
+include(CTest)
+
+if(BUILD_TESTING)
+    add_executable(config_manager_test
+        tests/config_manager_test.cpp
+        src/config/config_manager.cpp
+        src/control_plane/control_plane_client.cpp
+        src/backend.cpp
+        src/socket.cpp
+        src/shutdown.cpp
+        control-plane/src/control_plane_server.cpp
+    )
+
+    add_executable(watch_config_test_server
+        tests/watch_config_server.cpp
+        control-plane/src/control_plane_server.cpp
+    )
+
+    foreach(test_target config_manager_test watch_config_test_server)
+        target_include_directories(${test_target} PRIVATE include control-plane/include)
+        target_link_libraries(${test_target} PRIVATE traffic_proto)
+        target_compile_features(${test_target} PRIVATE cxx_std_23)
+        set_target_properties(${test_target} PROPERTIES CXX_EXTENSIONS OFF)
+        if(CMAKE_CXX_COMPILER_ID MATCHES "AppleClang|Clang|GNU")
+            target_compile_options(${test_target} PRIVATE -Wall -Wextra -Wpedantic)
+        endif()
+    endforeach()
+
+    add_test(NAME config_manager COMMAND config_manager_test)
+    set_tests_properties(config_manager PROPERTIES TIMEOUT 20)
+    find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    add_test(NAME watch_config_integration
+        COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/watch_config_integration.py
+            $<TARGET_FILE:proxy_kqueue> $<TARGET_FILE:watch_config_test_server>
+    )
+    set_tests_properties(watch_config_integration PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE)
 endif()

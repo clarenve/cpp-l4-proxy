@@ -68,6 +68,7 @@ namespace l4{
             Socket client_socket;
             Socket backend_socket;
 
+            std::shared_ptr<const RuntimeBackendSnapshot> snapshot;
             Backend* backend = nullptr;
 
             ConnectionState state = ConnectionState::connecting;
@@ -504,19 +505,6 @@ namespace l4{
             throw std::runtime_error("Cannot start proxy: configuration has no backends");
         }
 
-        const auto runtime_backends = [&](){
-            std::vector<std::unique_ptr<Backend>> backends;
-            backends.reserve(config->backends.size());
-
-            for(const BackendConfig& backend : config->backends){
-                backends.push_back(
-                    std::make_unique<Backend>(backend.address, backend.port)
-                );
-            }
-
-            return backends;
-        }();
-
         std::size_t next_candidate_index = 0;
 
         Socket listening_socket = create_listening_socket(port);
@@ -875,8 +863,9 @@ namespace l4{
 
                                 connection = std::make_unique<Connection>();
                                 connection->client_socket = std::move(client_socket);
+                                connection->snapshot = config_manager.current_runtime();
                                 connection->candidates = backend_candidates(
-                                    runtime_backends,
+                                    connection->snapshot->backends,
                                     next_candidate_index
                                 );
                             }catch(const std::exception& error){

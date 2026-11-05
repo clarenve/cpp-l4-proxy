@@ -7,6 +7,9 @@
 #include <memory>
 #include <string>
 #include <optional>
+#include <stop_token>
+
+class ConfigManager;
 
 class ControlPlaneClient{
 public:
@@ -16,6 +19,14 @@ public:
 
     std::optional<ProxyConfigSnapshot> get_config(const std::string& proxy_id);
 
+    void watch_config(
+        const std::string& proxy_id,
+        ConfigManager& config_manager,
+        std::stop_token stop
+    );
+
 private:
+    static ProxyConfigSnapshot convert_config(const traffic::ProxyConfig& response);
+
     std::unique_ptr<traffic::TrafficControl::Stub> stub_;
 };
