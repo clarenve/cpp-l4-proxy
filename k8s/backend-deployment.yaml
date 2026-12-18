@@ -1,0 +1,27 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: l4-proxy
+spec:
+  replicas: 3
+  selector:
+    matchLabels: {app: backend}
+  template:
+    metadata:
+      labels: {app: backend}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: backend
+          image: cpp-l4-backend:dev-1
+          imagePullPolicy: Never
+          args: ["9001"]
+          ports:
+            - {name: tcp, containerPort: 9001}
+          readinessProbe:
+            tcpSocket: {port: tcp}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 50m, memory: 32Mi}
+            limits: {cpu: 500m, memory: 128Mi}

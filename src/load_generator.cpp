@@ -1,3 +1,4 @@
+#include "socket.hpp"
 #include <arpa/inet.h>
 #include <algorithm>
 #include <barrier>
@@ -134,6 +135,13 @@ int connect_to_proxy(
         );
     }
 
+    try{
+        l4::disable_sigpipe(socket_fd);
+    }catch(...){
+        ::close(socket_fd);
+        throw;
+    }
+
     sockaddr_in address{};
     address.sin_family = AF_INET;
     address.sin_port = htons(port);
@@ -233,6 +241,7 @@ WorkerResult run_worker(
     );
 
     int socket_fd = -1;
+    bool reached_barrier = false;
 
     try {
         socket_fd =
@@ -263,6 +272,7 @@ WorkerResult run_worker(
 
         // Worker is now connected and warmed up.
         // Wait for every worker + main.
+        reached_barrier = true;
         start_barrier.arrive_and_wait();
 
         for(
@@ -305,8 +315,10 @@ WorkerResult run_worker(
             }
         }
     }catch(...) {
-        result.failed_requests +=
-            requests_per_client;
+        if(!reached_barrier){
+            start_barrier.arrive_and_drop();
+        }
+        result.failed_requests += requests_per_client;
     }
 
     if(socket_fd != -1) {

@@ -46,13 +46,18 @@ int main(){
         auto old = manager.current_runtime();
         std::weak_ptr<const l4::RuntimeBackendSnapshot> lifetime = old;
         auto* backend = old->backends.front().get();
+        backend->healthy.store(false);
         check(manager.update(local(2)), "install v2");
+        check(manager.current_runtime()->backends.front().get() == backend, "backend health identity preserved");
+        check(!manager.current_runtime()->backends.front()->healthy.load(), "backend health preserved");
+        backend->healthy.store(true);
+        check(manager.current_runtime()->backends.front()->healthy.load(), "old connection health update visible");
         check(backend->port == 9001 && old->version == 1, "old backend lifetime");
         old.reset();
         check(lifetime.expired(), "old snapshot should be reclaimed");
         check(!manager.update(local(1)) && !manager.update(local(2)), "stale/duplicate rejection");
 
-        for(int kind = 0; kind < 4; ++kind){
+        for(int kind = 1; kind < 4; ++kind){
             auto invalid = local(3);
             if(kind == 0){ invalid.backends.clear(); }
             if(kind == 1){ invalid.backends[0].address = "bad-address"; }
@@ -61,6 +66,18 @@ int main(){
             bool rejected = false;
             try{ manager.update(invalid); }catch(const std::invalid_argument&){ rejected = true; }
             check(rejected && manager.current()->version == 2, "invalid update changed current config");
+        }
+        {
+            ConfigManager empty;
+            check(empty.update({1, {}}), "empty snapshot accepted");
+            check(empty.current_runtime()->backends.empty(), "empty runtime snapshot");
+            check(empty.update(local(2)), "endpoint added");
+            auto removed = empty.current_runtime()->backends.front();
+            removed->healthy.store(false);
+            check(empty.update({3, {}}), "endpoint removed");
+            check(empty.update(local(4)), "endpoint re-added");
+            check(empty.current_runtime()->backends.front() != removed, "removed endpoint uses fresh state");
+            check(empty.current_runtime()->backends.front()->healthy.load(), "re-added endpoint starts healthy");
         }
 
         {
@@ -87,11 +104,17 @@ int main(){
         auto initial = client.get_config("test");
         check(initial.has_value(), "get config");
         watched.update(*initial);
+        ControlPlaneClient second_client("127.0.0.1:" + std::to_string(port));
+        check(second_client.register_proxy("second-test"), "second register");
+        ConfigManager second_watched;
+        second_watched.update(*initial);
         // Publish between GetConfig and WatchConfig: no future publication should be needed.
         check(service.publish_config(wire(2)), "publish v2");
         {
             std::jthread watcher([&](std::stop_token stop){ client.watch_config("test", watched, stop); });
+            std::jthread second_watcher([&](std::stop_token stop){ second_client.watch_config("second-test", second_watched, stop); });
             wait_version(watched, 2);
+            wait_version(second_watched, 2);
             check(!service.publish_config(wire(1)), "server rejects stale publication");
             service.publish_config(wire(3, 65536));
             std::this_thread::sleep_for(150ms);
@@ -102,6 +125,7 @@ int main(){
             check(watched.current()->version == 2, "application validation preserves last known good");
             service.publish_config(wire(5));
             wait_version(watched, 5);
+            wait_version(second_watched, 5);
         } // Cancellation must unblock Read and join while server remains alive.
         service.stop();
         server->Shutdown(std::chrono::system_clock::now() + 1s);

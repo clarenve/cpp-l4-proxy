@@ -1,0 +1,8 @@
+.git
+build*
+.DS_Store
+.codex
+.agents
+.vscode
+.idea
+compile_commands.json

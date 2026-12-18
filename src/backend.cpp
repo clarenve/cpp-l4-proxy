@@ -289,7 +289,7 @@ namespace l4{
     }
 
     std::vector<Backend*> backend_candidates(
-        const std::vector<std::unique_ptr<Backend>>& runtime_backends,
+        const std::vector<std::shared_ptr<Backend>>& runtime_backends,
         std::size_t& next_index
     ){
         if(runtime_backends.empty()){

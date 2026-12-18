@@ -501,10 +501,6 @@ namespace l4{
             throw std::runtime_error("Cannot start proxy: no current configuration");
         }
 
-        if(config->backends.empty()){
-            throw std::runtime_error("Cannot start proxy: configuration has no backends");
-        }
-
         std::size_t next_candidate_index = 0;
 
         Socket listening_socket = create_listening_socket(port);

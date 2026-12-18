@@ -1,0 +1,52 @@
+services:
+  backend-a:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    command: ["9001"]
+    networks:
+      proxy-demo:
+        ipv4_address: 172.30.50.11
+  backend-b:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    command: ["9002"]
+    networks:
+      proxy-demo:
+        ipv4_address: 172.30.50.12
+  backend-c:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    command: ["9003"]
+    networks:
+      proxy-demo:
+        ipv4_address: 172.30.50.13
+  control-plane:
+    build:
+      context: .
+      dockerfile: docker/control-plane.Dockerfile
+    environment:
+      BACKEND_ENDPOINTS: "172.30.50.11:9001,172.30.50.12:9002,172.30.50.13:9003"
+      CONFIG_VERSION: "1"
+    networks: [proxy-demo]
+  proxy:
+    build:
+      context: .
+      dockerfile: docker/proxy.Dockerfile
+    environment:
+      CONTROL_PLANE_ADDRESS: "control-plane:50051"
+      PROXY_ID: "proxy-epoll-1"
+    depends_on: [control-plane, backend-a, backend-b, backend-c]
+    # Startup still fails without an initial config; retry if the control plane is not ready yet.
+    restart: on-failure
+    stop_grace_period: 35s
+    ports: ["8080:8080"]
+    networks: [proxy-demo]
+
+networks:
+  proxy-demo:
+    ipam:
+      config:
+        - subnet: 172.30.50.0/24

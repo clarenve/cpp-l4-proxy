@@ -11,3 +11,5 @@
 
 # Compilation database copied to repository root
 compile_commands.json
+# Separate Linux builds
+/build-linux/

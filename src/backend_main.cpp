@@ -1,3 +1,4 @@
+#include "socket.hpp"
 #include <array>
 #include <cerrno>
 #include <cstdint>
@@ -161,6 +162,7 @@ int main(int argc, char* argv[]){
                 }
             }
 
+            l4::disable_sigpipe(client_fd);
             std::cout << "Proxy connected to backend\n";
 
             std::thread client_thread{

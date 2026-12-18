@@ -1,0 +1,36 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: proxy
+  namespace: l4-proxy
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: proxy}
+  template:
+    metadata:
+      labels: {app: proxy}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 40
+      containers:
+        - name: proxy
+          image: cpp-l4-proxy:dev-1
+          imagePullPolicy: Never
+          ports:
+            - {name: tcp, containerPort: 8080}
+          env:
+            - {name: CONTROL_PLANE_ADDRESS, value: "control-plane:50051"}
+            - name: PROXY_ID
+              valueFrom:
+                fieldRef: {fieldPath: metadata.name}
+          startupProbe:
+            tcpSocket: {port: tcp}
+            periodSeconds: 5
+            failureThreshold: 12
+          readinessProbe:
+            tcpSocket: {port: tcp}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 64Mi}
+            limits: {cpu: 1000m, memory: 512Mi}

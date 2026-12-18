@@ -9,6 +9,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <signal.h>
 
 namespace l4{
 
@@ -81,6 +82,21 @@ namespace l4{
     // SOCKET UTILS
 
     void disable_sigpipe(int socket_fd){
+#if defined(__linux__)
+        (void)socket_fd;
+        // Linux has no SO_NOSIGPIPE. This is intentionally a process-wide policy.
+        // Static initialization is synchronized when legacy worker threads call it.
+        static const bool ignored = [](){
+            struct sigaction action{};
+            action.sa_handler = SIG_IGN;
+            sigemptyset(&action.sa_mask);
+            if(::sigaction(SIGPIPE, &action, nullptr) == -1){
+                throw_system_error("sigaction(SIGPIPE)", errno);
+            }
+            return true;
+        }();
+        (void)ignored;
+#else
         const int value = 1;
 
         if(::setsockopt(
@@ -95,6 +111,7 @@ namespace l4{
                 errno
             );
         }
+#endif
     }
 
 

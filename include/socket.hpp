@@ -34,6 +34,7 @@ namespace l4{
     };
 
 
+    // Per-socket on macOS; ignores SIGPIPE process-wide on Linux.
     void disable_sigpipe(int socket_fd);
 
     Socket create_listening_socket(std::uint16_t port);

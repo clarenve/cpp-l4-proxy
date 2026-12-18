@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: control-plane
+  namespace: l4-proxy
+spec:
+  selector: {app: control-plane}
+  ports:
+    - {name: grpc, port: 50051, targetPort: grpc}

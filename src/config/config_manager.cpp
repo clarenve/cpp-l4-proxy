@@ -11,14 +11,6 @@ bool ConfigManager::update(ProxyConfigSnapshot config){
         return false;
     }
 
-    if(config.backends.empty()){
-        throw std::invalid_argument("Configuration has no backends");
-    }
-
-    auto runtime = std::make_shared<l4::RuntimeBackendSnapshot>();
-    runtime->version = config.version;
-    runtime->backends.reserve(config.backends.size());
-
     for(const auto& backend : config.backends){
         in_addr address{};
 
@@ -27,20 +19,34 @@ bool ConfigManager::update(ProxyConfigSnapshot config){
             throw std::invalid_argument("Invalid backend IPv4 address or port");
         }
 
-        runtime->backends.push_back(std::make_unique<l4::Backend>(backend.address, backend.port));
     }
 
     auto local = std::make_shared<const ProxyConfigSnapshot>(std::move(config));
-    auto installed = std::make_shared<const InstalledConfig>(InstalledConfig{local, runtime});
 
-    // Publish both representations together, without letting a racing older update win.
     do{
         if(previous && local->version <= previous->config->version){
             return false;
         }
-    }while(!std::atomic_compare_exchange_weak(&current_, &previous, installed));
+        auto runtime = std::make_shared<l4::RuntimeBackendSnapshot>();
+        runtime->version = local->version;
+        for(const auto& backend : local->backends){
+            std::shared_ptr<l4::Backend> reused;
+            if(previous){
+                for(const auto& candidate : previous->runtime->backends){
+                    if(candidate->address == backend.address && candidate->port == backend.port){
+                        reused = candidate;
+                        break;
+                    }
+                }
+            }
+            runtime->backends.push_back(reused ? reused : std::make_shared<l4::Backend>(backend.address, backend.port));
+        }
+        auto installed = std::make_shared<const InstalledConfig>(InstalledConfig{local, runtime});
+        if(std::atomic_compare_exchange_weak(&current_, &previous, installed)){
+            return true;
+        }
+    }while(true);
 
-    return true;
 }
 
 std::shared_ptr<const ProxyConfigSnapshot> ConfigManager::current() const{

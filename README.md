@@ -17,3 +17,5 @@ The project is intended to explore:
 
 cmake -S . -B build
 cmake --build build
+
+For the local kind deployment and automatic EndpointSlice discovery, see [k8s/README.md](k8s/README.md).
